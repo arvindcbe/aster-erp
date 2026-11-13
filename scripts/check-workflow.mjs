@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+const base=process.env.TEST_URL || 'http://127.0.0.1:8787';
+const owner='local-test-'+Date.now();
+let version=0, state;
+async function get(path, user=owner) {return fetch(base+path,{headers:user?{'oai-authenticated-user-id':user}:{}});}
+async function command(action, values={},expected=200) {
+ const r=await fetch(base+'/api/workspace',{method:'POST',headers:{'Content-Type':'application/json','oai-authenticated-user-id':owner},body:JSON.stringify({action,version,...values})});
+ const d=await r.json();assert.equal(r.status,expected,JSON.stringify(d));
+ if(r.ok){version=d.version;state=d.state;}return d;
+}
+assert.equal((await get('/api/workspace',null)).status,401);
+let r=await get('/api/workspace');assert.equal(r.status,200);({state,version}=await r.json());
+assert.equal(state.jobs[0].weight,13.2);assert.equal(state.jobs[0].parts.length,4);
+await command('dispatch',{id:'FF-1001',weight:13.2},400);
+const template=state.jobs[0];
+await command('create',{job:{...template,customer:'Regression Customer'}});
+const newJob=state.jobs[0];
+await command('batch',{ids:[newJob.id,'FF-1001'],furnace:'QA Furnace'});
+const batch=state.batches[0];assert.equal(batch.jobs.length,2);
+await command('complete',{id:batch.id});
+await command('inspect',{id:newJob.id,readings:[900],depth:.2});
+assert.equal(state.jobs.find(j=>j.id===newJob.id).status,'Inspection');
+await command('dispatch',{id:newJob.id,weight:13.2},400);
+await command('inspect',{id:newJob.id,readings:[968,973,982],depth:.2});
+await command('dispatch',{id:newJob.id,weight:15},400);
+const staleVersion=version;
+await command('dispatch',{id:newJob.id,weight:13.2});
+await command('dispatch',{id:newJob.id,weight:13.2},400);
+await command('create',{job:template,version:staleVersion},409);
+r=await get('/api/workspace');
+assert.equal((await r.json()).state.jobs.find(j=>j.id===newJob.id).status,'Dispatched');
+const fd=new FormData();
+fd.set('jobId',newJob.id);
+fd.set('file',new File([Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jJ1kAAAAASUVORK5CYII=','base64'))],'test.png',{type:'image/png'}));
+r=await fetch(base+'/api/photos',{method:'POST',headers:{'oai-authenticated-user-id':owner},body:fd});assert.equal(r.status,200);
+const photo=await r.json();
+assert.equal((await get('/api/photos?id='+photo.id)).status,200);
+assert.equal((await get('/api/photos?id='+photo.id,'other-test-user')).status,404);
+assert.equal((await get('/api/photos?id='+photo.id,null)).status,401);
+console.log('PASS: receiving, shared batches, quality hold/release, dispatch reconciliation, duplicate dispatch, stale updates, persistence, photo upload and access isolation.');
