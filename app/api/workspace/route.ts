@@ -1,5 +1,26 @@
 import { env } from 'cloudflare:workers';
 import { seed, qualityPass, type State, type Job } from '../../../lib/model';
+import {legacyCustomer, normalize, readCustomer} from '../../../lib/customers';
+
+function loadState(data:string): State {
+ const state:State = JSON.parse(data);
+ state.customers ??= [];
+ const byName = new Map(state.customers.map(c => [normalize(c['Ledger Name']), c]));
+ for (const job of state.jobs) {
+   if (job.customerId) continue;
+   const key = normalize(job.customer);
+   const customer = byName.get(key) || legacyCustomer(job.customer);
+   if (!byName.has(key)) {state.customers.push(customer); byName.set(key, customer);}
+   job.customerId = customer.id;
+ }
+ return state;
+}
+function clientState(state:State) {
+ return {...state, customers:state.customers.map(c => ({
+   id:c.id, 'Ledger Name':c['Ledger Name'], 'Group Name':c['Group Name'], 'Short Name':c['Short Name'],
+   'Mobile No':c['Mobile No'], 'TIN No':c['TIN No'], 'CST No':c['CST No'], 'ECC No':c['ECC No']
+ }))};
+}
 export const dynamic = 'force-dynamic';
 const json = (data: unknown, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 function owner(req:Request) { return req.headers.get('oai-authenticated-user-id'); }
@@ -15,7 +36,7 @@ export async function GET(req:Request) {
  const initial=seed();
  await env.DB!.prepare('INSERT OR IGNORE INTO workspace (owner,version,data) VALUES (?,0,?)').bind(user,JSON.stringify(initial)).run();
  const row=await env.DB!.prepare('SELECT data,version FROM workspace WHERE owner=?').bind(user).first<{data:string;version:number}>();
- return json({state:JSON.parse(row!.data),version:row!.version});
+ return json({state:clientState(loadState(row!.data)),version:row!.version});
 }
 export async function POST(req:Request) {
  const user=owner(req); if(!user) return json({error:'Sign in required.'},401);
@@ -24,11 +45,28 @@ export async function POST(req:Request) {
  const body=await req.json() as any;
  const row=await env.DB!.prepare('SELECT data,version FROM workspace WHERE owner=?').bind(user).first<{data:string;version:number}>();
  if(!row||row.version!==body.version) return json({error:'This workspace changed on another device. Refresh and try again.'},409);
- const s:State=JSON.parse(row.data); let message='';
+ const s=loadState(row.data); let customerId:string|undefined; let message='';
  const job=s.jobs.find(j=>j.id===body.id);
- if(body.action==='create') {
+ if (body.action==='createCustomer') {
+ const details=readCustomer(body.customer);
+ if (s.customers.some(c=>normalize(c['Ledger Name'])===normalize(details['Ledger Name']))) throw Error('This ledger name already exists. Select the existing customer.');
+ customerId=crypto.randomUUID();
+ s.customers.push({...details,id:customerId});
+ message=details['Ledger Name']+' saved and selected.';
+ } else if(body.action==='create') {
  const j={...body.job,id:'FF-'+crypto.randomUUID().slice(0,8).toUpperCase(),status:'Received',batch:'',readings:[],depth:null,dispatchedWeight:null,received:new Date().toISOString().slice(0,10)} as Job;
+ if(j.customerId) {
+   const master=s.customers.find(c=>c.id===j.customerId);
+   if(!master) throw Error('Select a customer from this workspace.');
+   j.customer=master['Ledger Name'];
+ }
  if(!validJob(j)) throw new Error('Check component counts, packaging, weight and specification limits.');
+ if(!j.customerId) {
+   const existing=s.customers.find(c=>normalize(c['Ledger Name'])===normalize(j.customer));
+   const master=existing || legacyCustomer(j.customer);
+   if(!existing) s.customers.push(master);
+   j.customerId=master.id; j.customer=master['Ledger Name'];
+ }
  s.jobs.unshift(j); message=j.id+' received from '+j.customer;
  } else if(body.action==='batch') {
  const jobs=s.jobs.filter(j=>body.ids?.includes(j.id));
@@ -51,6 +89,6 @@ export async function POST(req:Request) {
  s.activity.unshift({text:message,time:new Date().toISOString()});s.activity=s.activity.slice(0,100);
  const result=await env.DB!.prepare('UPDATE workspace SET data=?,version=version+1 WHERE owner=? AND version=?').bind(JSON.stringify(s),user,row.version).run();
  if(!result.meta.changes) return json({error:'Concurrent update. Refresh and try again.'},409);
- return json({state:s,version:row.version+1,message});
+ return json({state:clientState(s),customerId,version:row.version+1,message});
  } catch(e) {return json({error:e instanceof Error?e.message:'Unable to save.'},400);}
 }

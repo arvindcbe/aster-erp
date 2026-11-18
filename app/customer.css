@@ -1,0 +1,29 @@
+.customer-picker {position:relative;min-width:0}
+.customer-label {display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:6px}
+.customer-label .text-button {margin:0;padding:2px;font-size:.85rem}
+.customer-menu {position:absolute;z-index:3;top:100%;width:100%;max-height:14rem;overflow:auto;background:white;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #21362b20}
+.customer-menu button {display:block;text-align:left;width:100%;padding:.75rem}
+.customer-menu button:hover,.customer-menu [aria-selected=true] {background:#eef5ed}
+.customer-dialog {width:min(640px,95vw);max-height:88dvh;border:0;border-radius:14px;padding:0;color:var(--ink);box-shadow:0 20px 80px #132c2633}
+.customer-dialog::backdrop {background:#182b2370}
+.customer-dialog header,.customer-dialog footer {position:sticky;background:white;z-index:1;padding:1rem 1.5rem;display:flex;align-items:center;gap:.75rem}
+.customer-dialog header {top:0;justify-content:space-between;border-bottom:1px solid var(--line)}
+.customer-dialog footer {bottom:0;justify-content:flex-end;flex-wrap:wrap;border-top:1px solid var(--line)}
+.customer-dialog footer p {width:100%;color:#a43321}
+.customer-dialog fieldset {margin:0;padding:1.5rem;border:0;min-width:0}
+.customer-dialog label,.customer-label label {font-size:.875rem}
+.customer-dialog input,.customer-dialog select,.customer-dialog textarea {font-size:1rem}
+.customer-dialog details {border-top:1px solid var(--line);padding:1rem 0}
+.customer-dialog summary {font-weight:600;cursor:pointer}
+.customer-dialog .form-grid {margin:0 0 1rem}
+.customer-dialog details .form-grid {margin:1rem 0 0}
+.customer-suggestions {padding:1rem;background:#eff5ed;margin-bottom:1rem}
+.customer-suggestions button {display:block}
+@media(max-width:600px){
+ .customer-dialog {width:100%;height:100dvh;max-width:none;max-height:none;margin:0;border-radius:0}
+ .customer-dialog .form-grid {grid-template-columns:1fr}
+ .customer-dialog form {min-height:100%;display:flex;flex-direction:column}
+ .customer-dialog fieldset {flex:1}
+ .customer-dialog footer {padding-bottom:max(1rem,env(safe-area-inset-bottom))}
+ .customer-picker {grid-column:1/-1}
+}
