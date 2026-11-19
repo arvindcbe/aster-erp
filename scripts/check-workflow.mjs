@@ -25,7 +25,16 @@ await command('create',{job:{...template,customerId:'missing'}},400);
 await command('create',{job:{...template,customerId:created.customerId}});
 assert.equal(state.jobs[0].customer,'Regression Customer');
 assert.equal(state.jobs[0].customerId,created.customerId);
+const revised={...template,customerId:created.customerId,dcDate:'2026-11-19',poNumber:'PO-108',
+ receivedWeight:13.3,whiteLayerMax:12,coreHardness:350,
+ parts:template.parts.map(part=>({...part,receivedQty:part.qty+1,partNumber:'CP-055',drawingNumber:'DWG-221',materialCondition:'Pre-hardened'}))};
+await command('create',{job:{...revised,receivedWeight:-1}},400);
+await command('create',{job:revised});
 const newJob=state.jobs[0];
+assert.equal(newJob.receivedWeight,13.3);
+assert.equal(newJob.weight,13.2);
+assert.equal(newJob.parts[0].receivedQty,2);
+assert.equal(newJob.parts[0].qty,1);
 await command('batch',{ids:[newJob.id,'FF-1001'],furnace:'QA Furnace'});
 const batch=state.batches[0];assert.equal(batch.jobs.length,2);
 await command('complete',{id:batch.id});

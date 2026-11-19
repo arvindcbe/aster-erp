@@ -1,0 +1,23 @@
+.inward-overlay {justify-content:stretch}
+.inward-page.drawer {width:100%; padding:0; display:flex; flex-direction:column; background:#f6f7f4}
+.inward-page .drawer-top {margin:0; padding:16px clamp(16px,4vw,48px); background:white; border-bottom:1px solid var(--line)}
+.inward-body {width:min(100%,1260px); margin:0 auto; padding:20px clamp(12px,3vw,32px); display:grid; grid-template-columns:minmax(0,1fr) minmax(180px,24%); gap:20px; align-items:start; flex:1}
+.inward-section,.inward-summary {background:white; border:1px solid var(--line); border-radius:10px; padding:clamp(12px,2vw,24px); margin-bottom:16px; min-width:0}
+.inward-section h3,.inward-summary h3 {margin-bottom:14px}
+.inward-section label {font-size:.875rem}
+.inward-part {min-width:0; margin:0 0 12px; padding:12px; border:1px solid var(--line); border-radius:8px}
+.inward-pair {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:end; margin:12px 0}
+.inward-summary {position:sticky; top:16px}
+.inward-summary p {margin:8px 0}
+.inward-steps,.inward-next,.inward-back {display:none}
+.inward-actions {position:sticky; bottom:0; display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; gap:8px; padding:12px clamp(12px,4vw,48px) max(12px,env(safe-area-inset-bottom)); background:white; border-top:1px solid var(--line); z-index:4}
+.inward-actions p {margin-right:auto;color:#9b3223}
+@media(max-width:720px){
+ .inward-steps {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; padding:10px 12px}
+ .inward-body {display:block; padding-top:4px}
+ .inward-page [data-active="false"],.inward-submit[data-final="false"] {display:none}
+ .inward-page .form-grid {grid-template-columns:1fr; gap:10px}
+ .inward-page input,.inward-page select,.inward-page textarea {font-size:16px}
+ .inward-next,.inward-back {display:inline-flex}
+ .inward-summary {position:static}
+}

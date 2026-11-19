@@ -19,6 +19,8 @@ Files must be checked against their owner before they are served.
 Keep secrets and customer reference documents out of source control.
 
 ## Change workflow
+Whenever a change affects the data model, update [ER-Diagram.md](ER-Diagram.md) in the same change. Keep its entities, fields, relationships, cardinalities, and storage notes aligned with the code. Distinguish physical tables from logical records stored in JSON.
+
 1. Read the requested change and relevant implementation.
 2. State acceptance criteria and identify impacted workflows.
 3. Make a bounded change in an isolated branch.

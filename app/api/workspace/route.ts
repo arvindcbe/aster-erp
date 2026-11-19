@@ -25,7 +25,13 @@ export const dynamic = 'force-dynamic';
 const json = (data: unknown, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 function owner(req:Request) { return req.headers.get('oai-authenticated-user-id'); }
 function validJob(j:Job) {
- return j.customer?.trim() && j.parts?.length>0 && j.parts.length<=100 && j.parts.every(p=>p.name?.trim()&&Number.isInteger(p.qty)&&p.qty>0)
+ const nonnegative = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+ const optionalText = (value: unknown) => value === undefined || (typeof value === 'string' && value.length <= 200);
+ const validDate = !j.dcDate || (typeof j.dcDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(j.dcDate) &&
+   Number.isFinite(Date.parse(j.dcDate)) && new Date(j.dcDate).toISOString().slice(0,10) === j.dcDate);
+ return validDate && optionalText(j.poNumber)
+ && [j.receivedWeight,j.whiteLayerMax,j.coreHardness].every(value=>value===undefined||nonnegative(value))
+ && j.customer?.trim() && j.parts?.length>0 && j.parts.length<=100 && j.parts.every(p=>p.name?.trim()&&Number.isInteger(p.qty)&&p.qty>0 && [p.partNumber,p.drawingNumber,p.materialCondition].every(optionalText) && (p.receivedQty===undefined || (Number.isInteger(p.receivedQty)&&p.receivedQty>=0)))
  && Number.isFinite(j.weight)&&j.weight>0 && Number.isFinite(j.rate)&&j.rate>=0
  && j.packages?.length>0 && j.packages.every(p=>p.type?.trim()&&Number.isInteger(p.count)&&p.count>0)
  && [j.hardnessMin,j.hardnessMax,j.depthMin,j.depthMax,j.tolerance].every(v=>Number.isFinite(v)&&v>=0)

@@ -1,5 +1,6 @@
 'use client';
-import {useState,useEffect, type FormEvent} from 'react';
+import {useState,useEffect,useRef, type FormEvent} from 'react';
+import './inward.css';
 import {CustomerPicker, type SaveCustomer} from './customer-picker';
 import type {Customer} from '../lib/customers';
 import {Flame,LayoutDashboard,PackageOpen,Boxes,Thermometer,ClipboardCheck,Truck,Smartphone,Plus,Search,ArrowUpRight,ArrowRight,ChevronRight,X,Camera,Printer,Check,RefreshCw,FileText,Layers,Clock,ScanLine,AlertCircle} from 'lucide-react';
@@ -56,7 +57,7 @@ export default function App(){
  </>}
  <footer>ForgeFlow <span>Heat treatment, connected.</span><span className="footer-right">Demo data · Private workspace</span></footer>
  </div></main>
- {create&&<NewInward customers={state?.customers||[]} saveCustomer={saveCustomer} busy={busy} close={()=>setCreate(false)} submit={j=>act('create',{job:j})}/>}
+ {create&&<NewInward error={error} customers={state?.customers||[]} saveCustomer={saveCustomer} busy={busy} close={()=>setCreate(false)} submit={j=>act('create',{job:j})}/>}
  {job&&!create&&<div className="overlay" onClick={()=>setSelected(null)}><section className={'drawer '+(showDoc?'document-drawer':'')} onClick={e=>e.stopPropagation()}><div className="drawer-top"><div><span className="eyebrow">{showDoc?'DOCUMENT PREVIEW':'COMPONENT GROUP'}</span><h2>{job.id} <Badge value={job.status}/></h2></div><button className="icon-button" aria-label="Close job" onClick={()=>setSelected(null)}><X/></button></div>{error&&<div className="alert">{error}</div>}{showDoc?<><div className="toolbar no-print"><select value={doc} onChange={e=>setDoc(e.target.value)}>{['Delivery Challan','Invoice','Test Certificate'].map(v=><option key={v}>{v}</option>)}</select><button className="secondary" onClick={()=>window.print()}><Printer size={16}/> Print / save PDF</button></div><Document job={job} type={doc}/></>:<>
  <div className="detail-summary"><h3>{job.customer}</h3><p>Customer DC {job.reference||'—'} · Received {job.received}</p><div className="detail-metrics"><div><strong>{quantity(job)}</strong><small>Total pieces</small></div><div><strong>{job.weight.toFixed(3)} <em>kg</em></strong><small>Combined net weight</small></div><div><strong>{job.parts.length}</strong><small>Component types</small></div></div></div>
  <div className="detail-section"><h3>Components in this group</h3>{job.parts.map((p,i)=><div className="component-row" key={i}><div className="component-icon"><Boxes size={18}/></div><div><b>{p.name}</b><small>{p.material||'Material not specified'}</small></div><span>{p.qty} pcs</span></div>)}<p className="helper">Weight belongs to the complete group. Individual component weights have not been allocated.</p></div>
@@ -71,13 +72,112 @@ export default function App(){
  </>}</section></div>}
  </div>;
 }
-function NewInward({close,submit,busy,customers,saveCustomer}:{customers:Customer[];saveCustomer:SaveCustomer;close:()=>void;submit:(j:any)=>void;busy:boolean}){
- const [parts,setParts]=useState([{name:'',material:'',qty:1}]),[packs,setPacks]=useState([{type:'Tray',count:1}]);
- function save(e:FormEvent<HTMLFormElement>){e.preventDefault();const f=new FormData(e.currentTarget);submit({customerId:f.get('customerId'),reference:f.get('reference'),due:f.get('due'),priority:f.get('priority'),process:f.get('process'),weight:Number(f.get('weight')),rate:Number(f.get('rate')),hardnessMin:Number(f.get('hmin')),hardnessMax:Number(f.get('hmax')),depthMin:Number(f.get('dmin')),depthMax:Number(f.get('dmax')),tolerance:Number(f.get('tolerance')),parts,packages:packs,notes:f.get('notes')});}
- return <div className="overlay"><form className="drawer form-drawer" onSubmit={save}><div className="drawer-top"><div><span className="eyebrow">RECEIVING</span><h2>New inward entry</h2></div><button type="button" className="icon-button" aria-label="Close inward form" onClick={close}><X/></button></div><p className="helper">Create one component group with a shared net weight.</p><div className="form-grid"><CustomerPicker customers={customers} save={saveCustomer}/><label>Customer DC / reference<input name="reference" placeholder="Delivery challan number"/></label><label>Required delivery date<input name="due" type="date" required defaultValue={new Date().toISOString().slice(0,10)}/></label><label>Priority<select name="priority"><option>Normal</option><option>Urgent</option><option>Very Urgent</option></select></label></div>
- <div className="detail-section"><h3>Components</h3>{parts.map((p,i)=><div className="entry-row" key={i}><input aria-label={'Component '+(i+1)} required placeholder="Component / drawing / dimensions" value={p.name} onChange={e=>setParts(v=>v.map((p,k)=>k===i?{...p,name:e.target.value}:p))}/><input aria-label={'Material '+(i+1)} placeholder="Material" value={p.material} onChange={e=>setParts(v=>v.map((p,k)=>k===i?{...p,material:e.target.value}:p))}/><input aria-label={'Quantity '+(i+1)} type="number" required min="1" step="1" value={p.qty} onChange={e=>setParts(v=>v.map((p,k)=>k===i?{...p,qty:Number(e.target.value)}:p))}/>{parts.length>1&&<button type="button" className="icon-button" aria-label="Remove component" onClick={()=>setParts(v=>v.filter((_,k)=>k!==i))}><X size={16}/></button>}</div>)}<button className="text-button" type="button" onClick={()=>setParts(v=>[...v,{name:'',material:'',qty:1}])}><Plus size={15}/> Add component</button><div className="form-grid"><label>Combined net weight (kg)<input name="weight" type="number" step=".001" min=".001" required/></label><label>Approved weight variance (kg)<input name="tolerance" type="number" step=".001" min="0" defaultValue=".1" required/></label></div></div>
+function NewInward({close,submit,busy,customers,saveCustomer,error}:{customers:Customer[];saveCustomer:SaveCustomer;close:()=>void;submit:(j:Partial<Job>)=>void;busy:boolean;error:string}){
+ const [parts,setParts]=useState([0]), nextPart=useRef(1);
+ const [packs,setPacks]=useState([{type:'Tray',count:1}]);
+ const [section,setSection]=useState(0);
+ const [summary,setSummary]=useState({pieces:0,weight:'',reference:''});
+ function updateSummary(form:HTMLFormElement){
+   const values=new FormData(form);
+   setSummary({pieces:parts.reduce((total,id)=>total+Number(values.get('actual'+id)||0),0),
+     weight:String(values.get('weight')||''),reference:String(values.get('reference')||'')});
+ }
+ const [formError,setFormError]=useState('');
+ const names=['Customer & challan','Components & receiving','Process & acceptance limits','Review'];
+ function numberField(label:string,name:string,value?:number,step='any',required=true,min=0){
+   return <label>{label}<input name={name} type="number" min={min} step={step} defaultValue={value} required={required}/></label>;
+ }
+ function checkSection(form:HTMLFormElement,index:number){
+   const invalid=form.querySelector<HTMLInputElement>('[data-section="'+index+'"] :invalid');
+   if(!invalid)return true;
+   setSection(index);
+   requestAnimationFrame(()=>invalid.reportValidity());
+   return false;
+ }
+ function save(e:FormEvent<HTMLFormElement>){
+   e.preventDefault();
+   const form=e.currentTarget;
+   setFormError('');
+   if(!names.every((_,i)=>checkSection(form,i)))return;
+   const f=new FormData(form);
+   const value=(key:string)=>String(f.get(key)??'').trim();
+   const num=(key:string)=>Number(value(key));
+   const optional=(key:string)=>value(key)===''?undefined:num(key);
+   if(num('hmin')>num('hmax')||num('dmin')>num('dmax')){
+     setSection(2);setFormError('Each minimum must be less than or equal to its maximum.');return;
+   }
+   submit({customerId:value('customerId'),reference:value('reference'),dcDate:value('dcDate')||undefined,
+     poNumber:value('poNumber')||undefined,due:value('due'),priority:value('priority'),
+     process:value('process'),weight:num('weight'),receivedWeight:num('receivedWeight'),rate:num('rate'),
+     hardnessMin:num('hmin'),hardnessMax:num('hmax'),depthMin:num('dmin'),depthMax:num('dmax'),
+     whiteLayerMax:optional('whiteLayerMax'),coreHardness:optional('coreHardness'),tolerance:num('tolerance'),
+     parts:parts.map(id=>({name:value('name'+id),partNumber:value('part'+id),drawingNumber:value('drawing'+id),
+       material:value('grade'+id),materialCondition:value('condition'+id),receivedQty:num('received'+id),qty:num('actual'+id)})),
+     packages:packs,notes:value('notes')});
+ }
+ return <div className="overlay inward-overlay"><form className="drawer inward-page" noValidate onSubmit={save} onChange={e=>updateSummary(e.currentTarget)}>
+   <header className="drawer-top"><div><span className="eyebrow">RECEIVING</span><h2>New inward entry</h2></div>
+   <button type="button" className="icon-button" aria-label="Close inward form" onClick={close}><X/></button></header>
+   <nav className="inward-steps" aria-label="Inward entry sections">{names.map((name,i)=>
+     <button key={name} type="button" className={section===i?'primary':'secondary'} aria-current={section===i?'step':undefined} onClick={()=>setSection(i)}>{name}</button>)}</nav>
+   <div className="inward-body"><div className="inward-fields">
+   <section className="inward-section" data-section="0" data-active={section===0}>
+     <h3>{names[0]}</h3>
+     <div className="form-grid"><CustomerPicker customers={customers} save={saveCustomer}/>
+       <label>Customer DC / reference<input name="reference" placeholder="Delivery challan number"/></label>
+       <label>Customer DC date<input name="dcDate" type="date"/></label>
+       <label>PO no. (optional)<input name="poNumber" maxLength={200}/></label>
+       <label>Required delivery date<input name="due" type="date" required defaultValue={new Date().toISOString().slice(0,10)}/></label>
+       <label>Priority<select name="priority"><option>Normal</option><option>Urgent</option><option>Very Urgent</option></select></label>
+     </div>
+   </section>
+   <section className="inward-section" data-section="1" data-active={section===1}>
+     <h3>{names[1]}</h3>
+     {parts.map((id,i)=><fieldset className="inward-part" key={id}>
+       <legend>Part {i+1}</legend>
+       <div className="form-grid">
+         <label>Part name<input name={'name'+id} required/></label>
+         <label>Part number<input name={'part'+id} maxLength={200}/></label>
+         <label>Drawing number<input name={'drawing'+id} maxLength={200}/></label>
+         <label>Material grade<input name={'grade'+id}/></label>
+         <label>Material condition<input name={'condition'+id} maxLength={200} placeholder="Prior process or condition"/></label>
+       </div>
+       <div className="inward-pair">
+         {numberField('Received quantity','received'+id,undefined,'1')}
+         {numberField('Actual quantity','actual'+id,undefined,'1',true,1)}
+       </div>
+       {parts.length>1&&<button type="button" className="text-button" onClick={e=>{const form=e.currentTarget.form!;setParts(v=>v.filter(k=>k!==id));requestAnimationFrame(()=>updateSummary(form));}}>Remove part {i+1}</button>}
+     </fieldset>)}
+     <button className="text-button" type="button" disabled={parts.length>=100} onClick={()=>{const id=nextPart.current++;setParts(v=>[...v,id]);}}><Plus size={15}/> Add part</button>
+     <h3>Group weight</h3>
+     <div className="inward-pair">
+       {numberField('Received weight (kg)','receivedWeight',undefined,'.001')}
+       {numberField('Actual net weight (kg)','weight',undefined,'.001',true,.001)}
+     </div>
+     {numberField('Approved weight variance (kg)','tolerance',.1,'.001')}
  <div className="detail-section"><h3>Receiving packaging</h3>{packs.map((p,i)=><div className="entry-row packaging-row" key={i}><select aria-label={'Packaging type '+(i+1)} value={packaging.includes(p.type)?p.type:'Other'} onChange={e=>setPacks(v=>v.map((p,k)=>k===i?{...p,type:e.target.value}:p))}>{packaging.map(p=><option key={p}>{p}</option>)}</select><input aria-label={'Container count '+(i+1)} type="number" min="1" required value={p.count} onChange={e=>setPacks(v=>v.map((p,k)=>k===i?{...p,count:Number(e.target.value)}:p))}/>{(p.type==='Other'||!packaging.includes(p.type))&&<input aria-label="Other packaging description" required placeholder="Describe packaging" onChange={e=>setPacks(v=>v.map((p,k)=>k===i?{...p,type:'Other: '+e.target.value}:p))}/>}</div>)}<button type="button" className="text-button" onClick={()=>setPacks(v=>[...v,{type:'Box',count:1}])}><Plus size={15}/> Add packaging type</button></div>
- <div className="detail-section"><h3>Process & acceptance limits</h3><div className="form-grid"><label>Process<select name="process">{['Nitriding','Gas nitriding','Plasma nitriding','FNC','Induction hardening','Quench & temper','Annealing'].map(p=><option key={p}>{p}</option>)}</select></label><label>Rate per kg (INR)<input name="rate" type="number" min="0" step=".01" defaultValue="50" required/></label><label>Minimum hardness (HV)<input name="hmin" type="number" min="0" defaultValue="950" required/></label><label>Maximum hardness (HV)<input name="hmax" type="number" min="0" defaultValue="1050" required/></label><label>Minimum case depth (mm)<input name="dmin" type="number" min="0" step=".001" defaultValue=".2" required/></label><label>Maximum case depth (mm)<input name="dmax" type="number" min="0" step=".001" defaultValue=".3" required/></label></div><label>Receiving observations<textarea name="notes" placeholder="Condition, handling instructions or customer notes"/></label></div><button disabled={busy} className="primary wide" type="submit">{busy?'Saving…':'Create inward & generate barcode'}<ArrowRight size={17}/></button></form></div>;
+   </section>
+   <section className="inward-section" data-section="2" data-active={section===2}>
+     <h3>{names[2]}</h3>
+     <label>Process<select name="process">{['Nitriding','Gas nitriding','Plasma nitriding','FNC','Induction hardening','Quench & temper','Annealing'].map(p=><option key={p}>{p}</option>)}</select></label>
+     <div className="inward-pair">{numberField('Min Required Hardness (HV)','hmin',950)}{numberField('Max Required Hardness (HV)','hmax',1050)}</div>
+     <div className="inward-pair">{numberField('Min Case Depth (mm)','dmin',.2)}{numberField('Max Case Depth (mm)','dmax',.3)}</div>
+     <div className="inward-pair">{numberField('White Layer (µm), max','whiteLayerMax',undefined,'any',false)}{numberField('Core Hardness (HV)','coreHardness',undefined,'any',false)}</div>
+     <div className="form-grid">{numberField('Rate per kg (INR)','rate',50,'.01')}<label>Receiving observations<textarea name="notes"/></label></div>
+   </section>
+   </div>
+   <aside className="inward-summary" data-section="3" data-active={section===3}>
+     <h3>Receipt summary</h3>
+     {summary.reference&&<p>Customer DC {summary.reference}</p>}
+     <p>{summary.pieces} actual pieces</p><p>{summary.weight||'—'} kg actual net</p>
+   </aside></div>
+   <footer className="inward-actions">
+     {(formError||error)&&<p role="alert">{formError||error}</p>}
+     {section>0&&<button type="button" className="secondary inward-back" onClick={()=>setSection(section-1)}>Back</button>}
+     {section<3&&<button type="button" className="primary inward-next" onClick={e=>{if(checkSection(e.currentTarget.form!,section))setSection(section+1);}}>Continue</button>}
+     <button disabled={busy} className="primary inward-submit" data-final={section===3} type="submit">{busy?'Saving…':'Create inward & generate barcode'}</button>
+   </footer>
+ </form></div>;
 }
 function Document({job:j,type}:{job:Job;type:string}){
  const amount=Math.round(j.weight*j.rate*100)/100,tax=Math.round(amount*.06*100)/100,total=Math.round(amount+tax*2),date=new Date().toLocaleDateString();

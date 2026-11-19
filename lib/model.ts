@@ -1,7 +1,7 @@
 import type { Customer } from './customers';
-export type Component = { name: string; material: string; qty: number };
+export type Component = { name: string; material: string; qty: number; partNumber?: string; drawingNumber?: string; materialCondition?: string; receivedQty?: number };
 export type Job = {
- id: string; customerId?: string; customer: string; reference: string; due: string; priority: string;
+ id: string; customerId?: string; customer: string; reference: string; dcDate?: string; poNumber?: string; receivedWeight?: number; whiteLayerMax?: number; coreHardness?: number; due: string; priority: string;
  parts: Component[]; weight: number; packages: {type:string; count:number}[];
  process: string; hardnessMin: number; hardnessMax: number; depthMin: number; depthMax: number;
  status: 'Received'|'Processing'|'Inspection'|'Ready'|'Dispatched';
