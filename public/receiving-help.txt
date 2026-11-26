@@ -1,0 +1,10 @@
+ASTER ERP — RECEIVING AND PICKUP
+
+1. Open New inward. Choose DC for a customer's challan. Staff granted secondary access can choose No DC for a walk-in. Confirm receipt date and the signed-in receiving staff member.
+2. Enter the mobile number with country code. For a repeat walk-in, choose a previous receipt to reuse its customer, first material grade and process. Check these against today's parts. Confirm WhatsApp permission with the customer.
+3. Enter the parts and actual counts, combined numeric net kg, packaging, process, priority and remarks. For DC, enter the challan values as well. Attach an inventory image from the saved job if useful.
+4. If money changes hands now, enter the amount in Review, select Cash or UPI, and optionally enter the UPI transaction reference. A blank amount means no money collected.
+5. Save the receipt and label the group with its job reference. Use Inward > Register to switch between DC and No DC. Search by job ID, customer name, phone, receipt date or challan reference.
+6. If the mobile number is wrong, search by another identifier, open the job, enter the corrected number and confirm consent. Save contact. Previously submitted messages cannot be recalled. Pending notifications to the old number are cancelled.
+7. Use Treatment to load compatible jobs, then Quality for inspection. Once released, verify the group and outbound weight. Review existing payments and enter only the amount collected at pickup. Confirm dispatch to record handover. Cash and UPI collections remain on the job for reconciliation.
+8. With messaging enabled, WhatsApp sends acknowledgements at receipt, treatment start, quality release and collection. Customers tap View job status in any milestone message to see their current stage. Staff can open Preview customer tracking page on the job. Contact changes replace the old tracking link.

@@ -49,11 +49,11 @@ function CustomerDialog({initial,customers,save,close,select}:{initial:string;cu
   </dialog>,document.body);
 }
 
-export function CustomerPicker({customers,save}:{customers:Customer[];save:SaveCustomer}) {
+export function CustomerPicker({customers,save,onSelect}:{customers:Customer[];save:SaveCustomer;onSelect?:(c:Customer)=>void}) {
   const [query,setQuery]=useState(''), [selected,setSelected]=useState(''), [open,setOpen]=useState(false), [dialog,setDialog]=useState(false), [index,setIndex]=useState(-1);
   const input=useRef<HTMLInputElement>(null);
   const results=customers.filter(c=>matches(c,query)).slice(0,20);
-  function choose(c:Customer){setQuery(c['Ledger Name']);setSelected(c.id);setOpen(false);setDialog(false);input.current?.setCustomValidity('');requestAnimationFrame(()=>input.current?.form?.querySelector<HTMLInputElement>('[name=reference]')?.focus());}
+  function choose(c:Customer){onSelect?.(c);setQuery(c['Ledger Name']);setSelected(c.id);setOpen(false);setDialog(false);input.current?.setCustomValidity('');requestAnimationFrame(()=>input.current?.form?.querySelector<HTMLInputElement>('[name=reference]')?.focus());}
   function create(){setOpen(false);setDialog(true);}
   useEffect(()=>{input.current?.setCustomValidity(selected?'':'Search and select a customer or create a new customer.');},[selected,query]);
   return <div className="customer-picker" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setOpen(false);}}>

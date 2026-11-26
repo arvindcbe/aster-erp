@@ -1,6 +1,7 @@
 'use client';
 import {useState,useEffect,useRef, type FormEvent} from 'react';
 import './inward.css';
+import {QRCodeSVG} from 'qrcode.react';
 import {CustomerPicker, type SaveCustomer} from './customer-picker';
 import type {Customer} from '../lib/customers';
 import {Flame,LayoutDashboard,PackageOpen,Boxes,Thermometer,ClipboardCheck,Truck,Smartphone,Plus,Search,ArrowUpRight,ArrowRight,ChevronRight,X,Camera,Printer,Check,RefreshCw,FileText,Layers,Clock,ScanLine,AlertCircle} from 'lucide-react';
@@ -9,10 +10,8 @@ import {type State,type Job,packaging,quantity,qualityPass} from '../lib/model';
 const views=[['Overview',LayoutDashboard],['Inward',PackageOpen],['Inventory',Boxes],['Treatment',Thermometer],['Quality',ClipboardCheck],['Dispatch',Truck],['Documents',FileText],['Mobile',Smartphone]] as const;
 const statuses=['Received','Processing','Inspection','Ready','Dispatched'];
 function Badge({value}:{value:string}){return <span className={'badge '+value.toLowerCase()}>{value}</span>;}
-function Barcode({value}:{value:string}){
- const codes:Record<string,string>={'0':'111221211','1':'211211112','2':'112211112','3':'212211111','4':'111221112','5':'211221111','6':'112221111','7':'111211212','8':'211211211','9':'112211211','A':'211112112','B':'112112112','C':'212112111','D':'111122112','E':'211122111','F':'112122111','-':'121111212','*':'121121211'};
- let x=12;const bars:any[]=[];('*'+value+'*').split('').forEach((c,ci)=>{(codes[c]||codes['0']).split('').forEach((w,i)=>{const width=Number(w)*2;if(i%2===0)bars.push(<rect key={ci+'-'+i} x={x} y="4" width={width} height="40"/>);x+=width;});x+=2;});
- return <div className="barcode"><svg role="img" aria-label={'Code 39 barcode '+value} viewBox={'0 0 '+(x+12)+' 48'}>{bars}</svg><b>{value}</b></div>;
+function ReceiptCode({value}:{value:string}){
+ return <figure aria-label={'Job QR code '+value}><QRCodeSVG value={value} size={128} marginSize={4}/><figcaption>{value}</figcaption></figure>;
 }
 export default function App(){
  const [state,setState]=useState<State|null>(null),[version,setVersion]=useState(0),[view,setView]=useState('Overview'),[query,setQuery]=useState(''),[filter,setFilter]=useState('All'),[selected,setSelected]=useState<string|null>(null),[create,setCreate]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState(''),[photos,setPhotos]=useState<any[]>([]),[checked,setChecked]=useState<string[]>([]),[doc,setDoc]=useState('Delivery Challan'),[showDoc,setShowDoc]=useState(false);
@@ -32,7 +31,8 @@ export default function App(){
 
  function open(j:Job){setSelected(j.id);setShowDoc(false);setError('');}
  const jobs=state?.jobs||[],active=jobs.filter(j=>j.status!=='Dispatched');
- const filtered=jobs.filter(j=>(filter==='All'||j.status===filter)&&(j.customer+' '+j.id+' '+j.parts.map(p=>p.name).join(' ')).toLowerCase().includes(query.toLowerCase()));
+ const [register,setRegister]=useState('DC');
+ const filtered=jobs.filter(j=>view!=='Inward'||(j.mode||'DC')===register).filter(j=>(filter==='All'||j.status===filter)&&([j.customer,j.phone,j.reference,j.received].join(' ')+' '+j.id+' '+j.parts.map(p=>p.name).join(' ')).toLowerCase().includes(query.toLowerCase()));
  function table(list:Job[],selectable=false){return <div className="table-scroll"><table><thead><tr>{selectable&&<th></th>}<th>Job / customer</th><th>Components</th><th>Net weight</th><th>Process</th><th>Status</th><th>Due date</th><th></th></tr></thead><tbody>{list.map(j=><tr key={j.id} onClick={()=>open(j)}>{selectable&&<td onClick={e=>e.stopPropagation()}><input aria-label={'Select '+j.id} type="checkbox" checked={checked.includes(j.id)} onChange={e=>setChecked(v=>e.target.checked?[...v,j.id]:v.filter(id=>id!==j.id))}/></td>}<td><b className="mono">{j.id}</b><small>{j.customer}</small></td><td>{quantity(j)} pcs<small>{j.parts.length} component {j.parts.length===1?'type':'types'}</small></td><td>{j.weight.toFixed(3)} <span className="muted">kg</span></td><td>{j.process}</td><td><Badge value={j.status}/></td><td>{j.due}<small className={j.priority==='Urgent'?'orange':''}>{j.priority}</small></td><td><ChevronRight size={16}/></td></tr>)}</tbody></table>{!list.length&&<div className="empty">No jobs match this view.</div>}</div>;}
  return <div className="shell">
  <aside className="sidebar"><a className="brand" href="/"><span><Flame size={23}/></span>ForgeFlow<span className="brand-dot">.</span></a><div className="workspace-label">WORKSPACE</div><div className="company"><div className="avatar">FH</div><div>Forge Heatworks<small>Demo operations</small></div></div><div className="workspace-label">OPERATIONS</div><nav>{views.map(([name,Icon])=><button key={name} className={view===name?'active':''} onClick={()=>{setView(name);setFilter('All');setQuery('');}}><Icon size={18}/>{name}{name==='Quality'&&<em>{jobs.filter(j=>j.status==='Inspection').length}</em>}</button>)}</nav><div className="sidebar-bottom"><span className="live-dot"/> Private demo workspace<p>Your jobs sync across devices.</p><div className="profile"><div className="avatar">OP</div><div>Operations team<small>Prototype workspace</small></div></div></div></aside>
@@ -48,31 +48,38 @@ export default function App(){
  <section className="panel"><div className="section-title"><div><h2>Recent jobs</h2><p>Customer material currently moving through your facility</p></div><button className="text-button" onClick={()=>setView('Inventory')}>View inventory <ArrowRight size={16}/></button></div>{table(jobs.slice(0,6))}</section>
  <div className="bottom-grid"><section className="panel"><div className="section-title"><h2>Activity log</h2><Clock size={17}/></div>{state.activity.slice(0,4).map((a,i)=><div className="activity" key={i}><span className="activity-dot"/><div>{a.text}<small>{new Date(a.time).toLocaleString()}</small></div></div>)}</section><section className="floor-card"><Smartphone size={29}/><h2>Receiving from the floor?</h2><p>Capture photos, identify groups and record packaging from your phone.</p><button className="secondary" onClick={()=>setView('Mobile')}>Open mobile workspace <ArrowUpRight size={16}/></button></section></div>
  </>}
- {['Inward','Inventory'].includes(view)&&<section className="panel"><div className="toolbar"><div className="tabs">{['All',...statuses].map(s=><button className={filter===s?'selected':''} onClick={()=>setFilter(s)} key={s}>{s}</button>)}</div><label className="search"><Search size={16}/><input placeholder="Search job or customer" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>{table(filtered)}</section>}
+ {['Inward','Inventory'].includes(view)&&<section className="panel"><div className="toolbar"><div className="tabs">{['All',...statuses].map(s=><button className={filter===s?'selected':''} onClick={()=>setFilter(s)} key={s}>{s}</button>)}</div><label className="search"><Search size={16}/><input placeholder="Search job or customer" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>{view==='Inward'&&state.canSecondary&&<label>Register<select value={register} onChange={e=>setRegister(e.target.value)}><option>DC</option><option>No DC</option></select></label>}{table(filtered)}</section>}
  {view==='Treatment'&&<><section className="panel"><div className="section-title"><div><h2>Ready for treatment</h2><p>Select compatible groups to create a shared furnace load.</p></div><button className="primary" disabled={!checked.length||busy} onClick={()=>act('batch',{ids:checked,furnace:'Furnace 01'})}><Flame size={16}/> Load {checked.length||''} groups</button></div>{table(jobs.filter(j=>j.status==='Received'),true)}</section><div className="batch-grid">{state.batches.map(b=><section className="panel batch" key={b.id}><div className="section-title"><Thermometer size={22}/><Badge value={b.status}/></div><h2>{b.id}</h2><p>{b.furnace} · {b.process}</p><div className="batch-jobs">{b.jobs.map(id=><button key={id} onClick={()=>{setSelected(id);setShowDoc(false);}}>{id}<ArrowUpRight size={14}/></button>)}</div><button className="secondary" disabled={b.status!=='Running'||busy} onClick={()=>act('complete',{id:b.id})}>{b.status==='Running'?'Complete → send to inspection':'Treatment completed'}</button></section>)}</div></>}
  {view==='Quality'&&<section className="panel"><div className="section-title"><h2>Inspection & release queue</h2><Badge value="Inspection"/></div>{table(jobs.filter(j=>['Inspection','Ready'].includes(j.status)))}</section>}
  {view==='Dispatch'&&<section className="panel"><div className="section-title"><h2>Ready and dispatched groups</h2><Truck size={20}/></div>{table(jobs.filter(j=>['Ready','Dispatched'].includes(j.status)))}</section>}
- {view==='Documents'&&<div className="document-grid">{['Delivery Challan','Invoice','Test Certificate'].map((name,i)=><section className="panel document-card" key={name}><div className="document-icon"><FileText size={28}/></div><span className="eyebrow">DOCUMENT 0{i+1}</span><h2>{name}</h2><p>{['Return details with component-level quantities and combined group weight.','Group-based service charges, tax breakdown and total.','Full group coverage with requirements, observed results and readings.'][i]}</p><label>Choose job<select onChange={e=>{setSelected(e.target.value);setDoc(name);setShowDoc(true);}} value=""><option value="" disabled>Select a job to preview</option>{jobs.map(j=><option key={j.id} value={j.id}>{j.id} · {j.customer}</option>)}</select></label></section>)}</div>}
+ {view==='Documents'&&<div className="document-grid">{['Delivery Challan','Invoice','Test Certificate'].map((name,i)=><section className="panel document-card" key={name}><div className="document-icon"><FileText size={28}/></div><span className="eyebrow">DOCUMENT 0{i+1}</span><h2>{name}</h2><p>{['Return details with component-level quantities and combined group weight.','Group-based service charges, tax breakdown and total.','Full group coverage with requirements, observed results and readings.'][i]}</p><label>Choose job<select onChange={e=>{setSelected(e.target.value);setDoc(name);setShowDoc(true);}} value=""><option value="" disabled>Select a job to preview</option>{jobs.filter(j=>j.mode!=='No DC').map(j=><option key={j.id} value={j.id}>{j.id} · {j.customer}</option>)}</select></label></section>)}</div>}
  {view==='Mobile'&&<div className="mobile-layout"><div className="phone"><div className="phone-top"><Flame size={22}/><b>ForgeFlow</b><span className="live-dot"/></div><h2>On the floor</h2><p>Find a job. Capture the details.</p><label className="search"><ScanLine size={19}/><input placeholder="Scan or enter job ID" value={query} onChange={e=>setQuery(e.target.value)}/></label><button className="primary wide" onClick={()=>setCreate(true)}><Plus size={18}/> Receive new components</button><div className="eyebrow">YOUR JOBS</div>{filtered.map(j=><button className="mobile-job" key={j.id} onClick={()=>open(j)}><div><b>{j.id}</b><small>{j.customer}</small><span>{quantity(j)} pcs · {j.weight} kg</span></div><ChevronRight size={20}/></button>)}</div><div className="mobile-explain"><span className="eyebrow">BUILT FOR RECEIVING</span><h2>One group.<br/>A complete history.</h2><p>Open a job to photograph components, view its barcode and verify its packaging.</p><div><Check size={18}/> Shared packaging dropdowns</div><div><Check size={18}/> Camera capture and persistent uploads</div><div><Check size={18}/> Barcode scanner keyboard input</div><div><Check size={18}/> Synced with the desktop workspace</div><small>Open this site on your phone and sign in to the same account.</small></div></div>}
  </>}
  <footer>ForgeFlow <span>Heat treatment, connected.</span><span className="footer-right">Demo data · Private workspace</span></footer>
  </div></main>
- {create&&<NewInward error={error} customers={state?.customers||[]} saveCustomer={saveCustomer} busy={busy} close={()=>setCreate(false)} submit={j=>act('create',{job:j})}/>}
+ {create&&state&&<NewInward workspace={state!} error={error} customers={state?.customers||[]} saveCustomer={saveCustomer} busy={busy} close={()=>setCreate(false)} submit={j=>act('create',{job:j})}/>}
  {job&&!create&&<div className="overlay" onClick={()=>setSelected(null)}><section className={'drawer '+(showDoc?'document-drawer':'')} onClick={e=>e.stopPropagation()}><div className="drawer-top"><div><span className="eyebrow">{showDoc?'DOCUMENT PREVIEW':'COMPONENT GROUP'}</span><h2>{job.id} <Badge value={job.status}/></h2></div><button className="icon-button" aria-label="Close job" onClick={()=>setSelected(null)}><X/></button></div>{error&&<div className="alert">{error}</div>}{showDoc?<><div className="toolbar no-print"><select value={doc} onChange={e=>setDoc(e.target.value)}>{['Delivery Challan','Invoice','Test Certificate'].map(v=><option key={v}>{v}</option>)}</select><button className="secondary" onClick={()=>window.print()}><Printer size={16}/> Print / save PDF</button></div><Document job={job} type={doc}/></>:<>
  <div className="detail-summary"><h3>{job.customer}</h3><p>Customer DC {job.reference||'—'} · Received {job.received}</p><div className="detail-metrics"><div><strong>{quantity(job)}</strong><small>Total pieces</small></div><div><strong>{job.weight.toFixed(3)} <em>kg</em></strong><small>Combined net weight</small></div><div><strong>{job.parts.length}</strong><small>Component types</small></div></div></div>
  <div className="detail-section"><h3>Components in this group</h3>{job.parts.map((p,i)=><div className="component-row" key={i}><div className="component-icon"><Boxes size={18}/></div><div><b>{p.name}</b><small>{p.material||'Material not specified'}</small></div><span>{p.qty} pcs</span></div>)}<p className="helper">Weight belongs to the complete group. Individual component weights have not been allocated.</p></div>
- <div className="detail-section"><h3>Packaging & identification</h3><div className="chips">{job.packages.map((p,i)=><span key={i}>{p.count} × {p.type}</span>)}</div><Barcode value={job.id}/></div>
+ <div className="detail-section"><h3>Contact & payments</h3><form key={job.id+job.phone} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);act('contact',{id:job.id,phone:f.get('phone'),consent:f.has('consent'),resend:f.has('resend')});}}><label>WhatsApp mobile<input name="phone" type="tel" required defaultValue={job.phone}/></label><label><input type="checkbox" name="consent" defaultChecked={job.consent}/> Customer agrees to updates</label><label><input type="checkbox" name="resend"/> Send current status to this number</label><button className="secondary" disabled={busy}>Save contact</button></form>{(job.payments||[]).map((p,i)=><p key={i}>{p.stage} · {p.method} · ₹{p.amount} · {p.staff} {p.reference}</p>)}<h3>Packaging & identification</h3><div className="chips">{job.packages.map((p,i)=><span key={i}>{p.count} × {p.type}</span>)}</div><ReceiptCode value={job.id}/>{job.trackingToken&&<a href={'/track/'+job.trackingToken} target="_blank" rel="noreferrer">Preview customer tracking page</a>}</div>
  <div className="detail-section"><h3>Receiving photos</h3><div className="photo-grid">{photos.filter(p=>p.job_id===job.id).map(p=><img key={p.id} src={'/api/photos?id='+p.id} alt={'Received components for '+job.id}/>)}</div><label className="upload"><Camera size={20}/>{busy?'Uploading…':'Capture or upload a photo'}<input disabled={busy} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={e=>{const f=e.target.files?.[0];if(f)upload(f,job);}}/></label><small className="muted">JPG, PNG or WebP · up to 8 MB</small></div>
  <div className="detail-section"><h3>Treatment specification</h3><div className="spec-grid"><div><small>Process</small>{job.process}</div><div><small>Surface hardness</small>{job.hardnessMin}–{job.hardnessMax} HV</div><div><small>Case depth</small>{job.depthMin}–{job.depthMax} mm</div><div><small>Furnace batch</small>{job.batch||'Awaiting allocation'}</div></div></div>
  {job.status==='Received'&&<button disabled={busy} className="primary wide" onClick={()=>act('batch',{ids:[job.id],furnace:'Furnace 01'})}><Flame size={18}/> Start treatment in Furnace 01</button>}
  {job.status==='Inspection'&&<form className="detail-section inspection-form" key={job.id+'inspection'} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);act('inspect',{id:job.id,readings:String(f.get('readings')).split(/[,\s]+/).filter(Boolean).map(Number),depth:Number(f.get('depth'))});}}><h3>Record inspection</h3><label>Hardness readings (HV)<input name="readings" required placeholder="968, 973, 977, 980, 982" defaultValue={job.readings.join(', ')}/></label><label>Observed case depth (mm)<input name="depth" type="number" min="0" step=".001" required defaultValue={job.depth??''}/></label><p className="helper">All readings must meet the recorded specification for release.</p><button disabled={busy} className="primary"><ClipboardCheck size={16}/> Save & evaluate results</button></form>}
  {job.readings.length>0&&<div className="detail-section"><h3>Recorded results</h3><p>Hardness {job.readings.join(', ')} HV</p><p>Case depth {job.depth} mm</p><Badge value={qualityPass(job)?'Ready':'Inspection'}/></div>}
- {job.status==='Ready'&&<form className="detail-section" onSubmit={e=>{e.preventDefault();act('dispatch',{id:job.id,weight:Number(new FormData(e.currentTarget).get('weight'))});}}><h3>Dispatch all {quantity(job)} pieces</h3><label>Outbound combined net weight (kg)<input type="number" name="weight" step=".001" min=".001" required defaultValue={job.weight}/></label><p className="helper">Approved weight variance ±{job.tolerance} kg. This prototype dispatches the entire group.</p><button disabled={busy} className="primary"><Truck size={16}/> Confirm dispatch</button></form>}
- <div className="detail-section"><button className="secondary wide" onClick={()=>setShowDoc(true)}><FileText size={17}/> Preview documents</button></div>
+ {job.status==='Ready'&&<form className="detail-section" onSubmit={e=>{e.preventDefault();act('dispatch',{id:job.id,payment:paymentData(new FormData(e.currentTarget)),weight:Number(new FormData(e.currentTarget).get('weight'))});}}><PaymentFields/><h3>Dispatch all {quantity(job)} pieces</h3><label>Outbound combined net weight (kg)<input type="number" name="weight" step=".001" min=".001" required defaultValue={job.weight}/></label><p className="helper">Approved weight variance ±{job.tolerance} kg. This prototype dispatches the entire group.</p><button disabled={busy} className="primary"><Truck size={16}/> Confirm dispatch</button></form>}
+ {job.mode!=='No DC'&&<div className="detail-section"><button className="secondary wide" onClick={()=>setShowDoc(true)}><FileText size={17}/> Preview documents</button></div>}
  </>}</section></div>}
  </div>;
 }
-function NewInward({close,submit,busy,customers,saveCustomer,error}:{customers:Customer[];saveCustomer:SaveCustomer;close:()=>void;submit:(j:Partial<Job>)=>void;busy:boolean;error:string}){
+function paymentData(f:FormData){
+ const amount=f.get('paymentAmount');
+ return amount?{amount:Number(amount),method:String(f.get('paymentMethod')),reference:String(f.get('upiRef')||'')}:undefined;
+}
+function PaymentFields(){const [method,setMethod]=useState('Cash');return <fieldset><legend>Payment collected (optional)</legend><div className="form-grid"><label>Amount (INR)<input name="paymentAmount" type="number" min=".01" step=".01"/></label><label>Method<select name="paymentMethod" value={method} onChange={e=>setMethod(e.target.value)}><option>Cash</option><option>UPI</option></select></label>{method==='UPI'&&<label>UPI reference (optional)<input name="upiRef"/></label>}</div></fieldset>}
+function NewInward({workspace,close,submit,busy,customers,saveCustomer,error}:{workspace:State;customers:Customer[];saveCustomer:SaveCustomer;close:()=>void;submit:(j:Partial<Job>&{payment?:ReturnType<typeof paymentData>;receiptDate?:string})=>void;busy:boolean;error:string}){
+ const [mode,setMode]=useState<'DC'|'No DC'>('DC'),[phone,setPhone]=useState(''),[name,setName]=useState('');
+ const prior=workspace.jobs.filter(j=>phone.trim() && j.phone===phone.trim());
  const [parts,setParts]=useState([0]), nextPart=useRef(1);
  const [packs,setPacks]=useState([{type:'Tray',count:1}]);
  const [section,setSection]=useState(0);
@@ -106,27 +113,34 @@ function NewInward({close,submit,busy,customers,saveCustomer,error}:{customers:C
    if(num('hmin')>num('hmax')||num('dmin')>num('dmax')){
      setSection(2);setFormError('Each minimum must be less than or equal to its maximum.');return;
    }
-   submit({customerId:value('customerId'),reference:value('reference'),dcDate:value('dcDate')||undefined,
+   submit({mode,phone:phone.trim(),customer:name,receiptDate:value('receiptDate'),consent:f.has('notify'),payment:paymentData(f),customerId:mode==='DC'?value('customerId'):undefined,reference:value('reference'),dcDate:value('dcDate')||undefined,
      poNumber:value('poNumber')||undefined,due:value('due'),priority:value('priority'),
-     process:value('process'),weight:num('weight'),receivedWeight:num('receivedWeight'),rate:num('rate'),
+     process:value('process'),weight:num('weight'),receivedWeight:mode==='DC'?num('receivedWeight'):undefined,rate:num('rate'),
      hardnessMin:num('hmin'),hardnessMax:num('hmax'),depthMin:num('dmin'),depthMax:num('dmax'),
      whiteLayerMax:optional('whiteLayerMax'),coreHardness:optional('coreHardness'),tolerance:num('tolerance'),
      parts:parts.map(id=>({name:value('name'+id),partNumber:value('part'+id),drawingNumber:value('drawing'+id),
-       material:value('grade'+id),materialCondition:value('condition'+id),receivedQty:num('received'+id),qty:num('actual'+id)})),
+       material:value('grade'+id),materialCondition:value('condition'+id),receivedQty:mode==='DC'?num('received'+id):undefined,qty:num('actual'+id)})),
      packages:packs,notes:value('notes')});
  }
  return <div className="overlay inward-overlay"><form className="drawer inward-page" noValidate onSubmit={save} onChange={e=>updateSummary(e.currentTarget)}>
-   <header className="drawer-top"><div><span className="eyebrow">RECEIVING</span><h2>New inward entry</h2></div>
+   <header className="drawer-top"><div><span className="eyebrow">RECEIVING</span><h2>New inward entry</h2><a href="/receiving-help.txt" target="_blank" rel="noreferrer">Receiving help</a></div>
    <button type="button" className="icon-button" aria-label="Close inward form" onClick={close}><X/></button></header>
    <nav className="inward-steps" aria-label="Inward entry sections">{names.map((name,i)=>
      <button key={name} type="button" className={section===i?'primary':'secondary'} aria-current={section===i?'step':undefined} onClick={()=>setSection(i)}>{name}</button>)}</nav>
    <div className="inward-body"><div className="inward-fields">
    <section className="inward-section" data-section="0" data-active={section===0}>
      <h3>{names[0]}</h3>
-     <div className="form-grid"><CustomerPicker customers={customers} save={saveCustomer}/>
+     <div className="form-grid">
+       {workspace.canSecondary&&<label>Delivery challan<select value={mode} onChange={e=>setMode(e.target.value as typeof mode)}><option>DC</option><option>No DC</option></select></label>}
+       <label>Receipt date<input type="date" name="receiptDate" required defaultValue={new Date().toLocaleDateString('en-CA')}/></label>
+       <label>Received by<input readOnly value={workspace.staff||''}/></label>
+       <label>WhatsApp mobile<input type="tel" placeholder="+91…" required={mode==='No DC'} value={phone} onChange={e=>setPhone(e.target.value.replace(/[\\s()-]/g,''))}/></label>
+       <label><input type="checkbox" name="notify"/> Customer agrees to WhatsApp updates</label>
+       {prior.length>0&&<label>Returning customer / previous receipt<select value="" onChange={e=>{const j=prior.find(x=>x.id===e.target.value);if(!j)return;setName(j.customer);const form=e.target.form!;const grade=form.elements.namedItem('grade'+parts[0]) as HTMLInputElement;grade.value=j.parts[0].material;(form.elements.namedItem('process') as unknown as HTMLSelectElement).value=j.process;}}><option value="">Reuse customer, material and process</option>{prior.map(j=><option key={j.id} value={j.id}>{j.customer} · {j.id}</option>)}</select></label>}
+       {mode==='No DC'?<label>Customer name<input required value={name} onChange={e=>setName(e.target.value)}/></label>:<><CustomerPicker onSelect={c=>setPhone(c['Mobile No']||'')} customers={customers} save={saveCustomer}/>
        <label>Customer DC / reference<input name="reference" placeholder="Delivery challan number"/></label>
        <label>Customer DC date<input name="dcDate" type="date"/></label>
-       <label>PO no. (optional)<input name="poNumber" maxLength={200}/></label>
+       <label>PO no. (optional)<input name="poNumber" maxLength={200}/></label></>}
        <label>Required delivery date<input name="due" type="date" required defaultValue={new Date().toISOString().slice(0,10)}/></label>
        <label>Priority<select name="priority"><option>Normal</option><option>Urgent</option><option>Very Urgent</option></select></label>
      </div>
@@ -143,7 +157,7 @@ function NewInward({close,submit,busy,customers,saveCustomer,error}:{customers:C
          <label>Material condition<input name={'condition'+id} maxLength={200} placeholder="Prior process or condition"/></label>
        </div>
        <div className="inward-pair">
-         {numberField('Received quantity','received'+id,undefined,'1')}
+         {mode==='DC'&&numberField('Received quantity','received'+id,undefined,'1')}
          {numberField('Actual quantity','actual'+id,undefined,'1',true,1)}
        </div>
        {parts.length>1&&<button type="button" className="text-button" onClick={e=>{const form=e.currentTarget.form!;setParts(v=>v.filter(k=>k!==id));requestAnimationFrame(()=>updateSummary(form));}}>Remove part {i+1}</button>}
@@ -151,7 +165,7 @@ function NewInward({close,submit,busy,customers,saveCustomer,error}:{customers:C
      <button className="text-button" type="button" disabled={parts.length>=100} onClick={()=>{const id=nextPart.current++;setParts(v=>[...v,id]);}}><Plus size={15}/> Add part</button>
      <h3>Group weight</h3>
      <div className="inward-pair">
-       {numberField('Received weight (kg)','receivedWeight',undefined,'.001')}
+       {mode==='DC'&&numberField('Received weight (kg)','receivedWeight',undefined,'.001')}
        {numberField('Actual net weight (kg)','weight',undefined,'.001',true,.001)}
      </div>
      {numberField('Approved weight variance (kg)','tolerance',.1,'.001')}
@@ -159,7 +173,7 @@ function NewInward({close,submit,busy,customers,saveCustomer,error}:{customers:C
    </section>
    <section className="inward-section" data-section="2" data-active={section===2}>
      <h3>{names[2]}</h3>
-     <label>Process<select name="process">{['Nitriding','Gas nitriding','Plasma nitriding','FNC','Induction hardening','Quench & temper','Annealing'].map(p=><option key={p}>{p}</option>)}</select></label>
+     <label>Process<select name="process">{(workspace.processes||[]).map(p=><option key={p}>{p}</option>)}</select></label>
      <div className="inward-pair">{numberField('Min Required Hardness (HV)','hmin',950)}{numberField('Max Required Hardness (HV)','hmax',1050)}</div>
      <div className="inward-pair">{numberField('Min Case Depth (mm)','dmin',.2)}{numberField('Max Case Depth (mm)','dmax',.3)}</div>
      <div className="inward-pair">{numberField('White Layer (µm), max','whiteLayerMax',undefined,'any',false)}{numberField('Core Hardness (HV)','coreHardness',undefined,'any',false)}</div>
@@ -167,7 +181,7 @@ function NewInward({close,submit,busy,customers,saveCustomer,error}:{customers:C
    </section>
    </div>
    <aside className="inward-summary" data-section="3" data-active={section===3}>
-     <h3>Receipt summary</h3>
+     <h3>Receipt summary</h3><PaymentFields/>
      {summary.reference&&<p>Customer DC {summary.reference}</p>}
      <p>{summary.pieces} actual pieces</p><p>{summary.weight||'—'} kg actual net</p>
    </aside></div>
@@ -175,7 +189,7 @@ function NewInward({close,submit,busy,customers,saveCustomer,error}:{customers:C
      {(formError||error)&&<p role="alert">{formError||error}</p>}
      {section>0&&<button type="button" className="secondary inward-back" onClick={()=>setSection(section-1)}>Back</button>}
      {section<3&&<button type="button" className="primary inward-next" onClick={e=>{if(checkSection(e.currentTarget.form!,section))setSection(section+1);}}>Continue</button>}
-     <button disabled={busy} className="primary inward-submit" data-final={section===3} type="submit">{busy?'Saving…':'Create inward & generate barcode'}</button>
+     <button disabled={busy} className="primary inward-submit" data-final={section===3} type="submit">{busy?'Saving…':'Create inward & generate QR'}</button>
    </footer>
  </form></div>;
 }

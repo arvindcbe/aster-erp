@@ -1,6 +1,9 @@
 import type { Customer } from './customers';
 export type Component = { name: string; material: string; qty: number; partNumber?: string; drawingNumber?: string; materialCondition?: string; receivedQty?: number };
+export type Payment = {amount:number; method:'Cash'|'UPI'; reference?:string; stage:'Drop-off'|'Pickup'; staff:string; at:string};
 export type Job = {
+ trackingToken?:string;
+ mode?: 'DC'|'No DC'; phone?:string; consent?:boolean; receivedBy?:string; payments?:Payment[];
  id: string; customerId?: string; customer: string; reference: string; dcDate?: string; poNumber?: string; receivedWeight?: number; whiteLayerMax?: number; coreHardness?: number; due: string; priority: string;
  parts: Component[]; weight: number; packages: {type:string; count:number}[];
  process: string; hardnessMin: number; hardnessMax: number; depthMin: number; depthMax: number;
@@ -9,7 +12,7 @@ export type Job = {
  received: string; dispatchedWeight: number|null; tolerance: number; notes: string;
 };
 export type Batch = { id:string; furnace:string; process:string; jobs:string[]; status:string; };
-export type State = {customers:Customer[]; jobs:Job[]; batches:Batch[]; activity:{text:string;time:string}[]};
+export type State = {canSecondary?:boolean; staff?:string; processes?:string[];customers:Customer[]; jobs:Job[]; batches:Batch[]; activity:{text:string;time:string}[]};
 export const packaging = ['Tray','Box','Gunny Bag','Pallet','Bin','Loose Pieces','Other'];
 export function seed(): State {
  const date = new Date().toISOString().slice(0,10);
