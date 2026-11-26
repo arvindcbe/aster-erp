@@ -7,7 +7,9 @@ async function access(req:Request,user:string){
  const defaults=['Nitriding','Gas nitriding','Plasma nitriding','FNC','Induction hardening','Quench & temper','Annealing'];
  await env.DB!.prepare('INSERT OR IGNORE INTO process_master(name) SELECT value FROM json_each(?) WHERE NOT EXISTS(SELECT 1 FROM process_master)').bind(JSON.stringify(defaults)).run();
  const [grant,master]=await Promise.all([env.DB!.prepare('SELECT owner FROM secondary_access WHERE owner=?').bind(user).first(),env.DB!.prepare('SELECT name FROM process_master ORDER BY rowid').all<{name:string}>()]);
- return {canSecondary:!!grant||user==='a9a50fa8-2382-46c5-a4c6-b7d6e06c756f',staff:req.headers.get('oai-authenticated-user-email')||user,processes:master.results.map(p=>p.name)};
+ const email=req.headers.get('oai-authenticated-user-email')?.trim().toLowerCase();
+ const authorizedEmail=(env as typeof env & {SECONDARY_OWNER_EMAIL?:string}).SECONDARY_OWNER_EMAIL?.trim().toLowerCase();
+ return {canSecondary:!!grant||Boolean(email&&email===authorizedEmail),staff:email||user,processes:master.results.map(p=>p.name)};
 }
 function loadState(data:string): State {
  const state:State = JSON.parse(data);
