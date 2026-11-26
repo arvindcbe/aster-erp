@@ -80,7 +80,6 @@ export async function POST(req:Request) {
  j.payments=body.job.payment?[payment(body.job.payment,'Drop-off',rights.staff)]:[];
  delete (j as any).payment;
  j.phone=body.job.phone?phoneNumber(body.job.phone):undefined;
- j.consent=!!j.phone&&body.job.consent===true;
  if(body.job.receiptDate){
    const date=String(body.job.receiptDate);
    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||new Date(date).toISOString().slice(0,10)!==date)throw Error('Invalid receipt date.');
@@ -106,8 +105,7 @@ export async function POST(req:Request) {
  }
  s.jobs.unshift(j); message=j.id+' received from '+j.customer;
  } else if(body.action==='contact' && job){
-   const old=job.phone||'unset';job.phone=phoneNumber(body.phone);job.consent=body.consent===true;
-   writes.push(conditional("UPDATE message_outbox SET state='cancelled' WHERE owner=? AND job_id=? AND state IN ('pending','retry')",user,job.id));
+   const old=job.phone||'unset';job.phone=phoneNumber(body.phone);
    message=rights.staff+' updated '+job.id+' contact from '+old+' to '+job.phone;
  } else if(body.action==='batch') {
  const jobs=s.jobs.filter(j=>body.ids?.includes(j.id));
@@ -136,12 +134,6 @@ export async function POST(req:Request) {
      if(!updated.trackingToken||contactEdit)updated.trackingToken=crypto.randomUUID().replaceAll('-','');
      writes.push(conditional('INSERT OR REPLACE INTO job_tracking(token,owner,job_id,status,pieces,updated) SELECT ?,?,?,?,?,? WHERE 1=1',updated.trackingToken,user,updated.id,updated.status,updated.parts.reduce((n,p)=>n+p.qty,0),new Date().toISOString()));
    }
-   if(updated.phone && (before.get(updated.id)!==updated.status || (body.action==='contact'&&updated.id===body.id))){
-     writes.push(conditional('INSERT OR REPLACE INTO job_contact(owner,job_id,phone,status,consent) SELECT ?,?,?,?,? WHERE 1=1',user,updated.id,updated.phone,updated.status,Number(!!updated.consent)));
-   }
-   const resend=body.action==='contact'&&updated.id===body.id&&body.resend===true;
-   if(!updated.phone||!updated.consent||(!resend&&(before.get(updated.id)===updated.status||updated.status==='Inspection')))continue;
-   writes.push(conditional('INSERT INTO message_outbox(id,owner,job_id,phone,event) SELECT ?,?,?,?,? WHERE 1=1',crypto.randomUUID(),user,updated.id,updated.phone,updated.status));
  }
  writes.push(env.DB!.prepare('UPDATE workspace SET data=?,version=version+1 WHERE owner=? AND version=?').bind(JSON.stringify(s),user,row.version));
  const results=await env.DB!.batch(writes);const result=results[results.length-1];

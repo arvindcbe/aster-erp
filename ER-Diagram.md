@@ -11,8 +11,6 @@ erDiagram
     PROCESS_MASTER ||--o{ JOB : specifies
     JOB ||--o{ PAYMENT : records
     JOB ||--o| JOB_TRACKING : tracks
-    JOB ||--o| JOB_CONTACT : registers
-    JOB_CONTACT ||--o{ MESSAGE_OUTBOX : queues
     WORKSPACE ||--o{ JOB : contains
     WORKSPACE ||--o{ BATCH : contains
     WORKSPACE ||--o{ ACTIVITY : contains
@@ -104,7 +102,7 @@ The diagram uses grouped attribute names to make it easier to read. Actual field
 
 The table gives each user a private place to save their ERP data across sessions. A **Customer** is a business entity inside that workspace. For example, your workspace can contain customer records for several companies, along with their inward jobs. Each signed-in account has its own workspace in the current prototype. A shared company workspace would require a company membership model.
 
-- D1 stores workspace data, photos, secondary access grants, secondary inward registrations, process master entries, messaging contacts and the asynchronous message outbox. Pickup and drop-off payments are embedded on each job. Inbound status requests can also enter the outbox before a job has been identified. Customers, jobs, components, packaging, readings, batches and activity are nested in the `workspace.data` JSON. They are shown separately above to explain their logical relationships.
+- D1 stores workspace data, photos, secondary access grants, secondary inward registrations, process master entries and job tracking links. Pickup and drop-off payments are embedded on each job. Customers, jobs, components, packaging, readings, batches and activity are nested in the `workspace.data` JSON. They are shown separately above to explain their logical relationships.
 - Older jobs receive a customer link when the workspace is read, based on their customer name.
 - A job stores the actual combined weight and can also store the weight stated on the challan. Neither weight is allocated across component lines. Packaging counts describe containers and are separate from component quantities.
 - A batch stores job IDs and each assigned job stores its batch ID. A batch can contain jobs from different customers. A job can be unassigned or assigned to one batch in the current workflow.

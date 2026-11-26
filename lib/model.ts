@@ -3,7 +3,7 @@ export type Component = { name: string; material: string; qty: number; partNumbe
 export type Payment = {amount:number; method:'Cash'|'UPI'; reference?:string; stage:'Drop-off'|'Pickup'; staff:string; at:string};
 export type Job = {
  trackingToken?:string;
- mode?: 'DC'|'No DC'; phone?:string; consent?:boolean; receivedBy?:string; payments?:Payment[];
+ mode?: 'DC'|'No DC'; phone?:string; receivedBy?:string; payments?:Payment[];
  id: string; customerId?: string; customer: string; reference: string; dcDate?: string; poNumber?: string; receivedWeight?: number; whiteLayerMax?: number; coreHardness?: number; due: string; priority: string;
  parts: Component[]; weight: number; packages: {type:string; count:number}[];
  process: string; hardnessMin: number; hardnessMax: number; depthMin: number; depthMax: number;
