@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Proposed design (not implemented) |
-| **Date** | 2026-12-07 |
+| **Status** | Finalized MVP design (ready for development) |
+| **Date** | 2026-12-09 |
 | **Author** | Claude, building on the Aster ERP prototype in this repository |
 | **Companion documents** | [aster_schema_by_claude.md](aster_schema_by_claude.md) (PostgreSQL schema) · [ER_diagram_by_claude.md](ER_diagram_by_claude.md) (entity-relationship diagrams) |
 | **Target customer** | Small and micro heat-treatment job shops in India, with fewer than 500 customers and about 6,000 jobs per month |
@@ -220,20 +220,21 @@ flowchart TB
 
 | Module | Owns (tables) | Responsibilities |
 |---|---|---|
-| **identity** | `app_user`, `user_credential`, `user_mfa_totp`, `user_passkey`, `session`, `verification_code`, `device` | Login, MFA, passkeys, device enrolment and PIN, customer OTP, session lifecycle, step-up auth |
-| **tenancy** | `tenant`, `membership`, `invitation`, `tenant_integration`, `license`, `support_access_grant` | Tenant settings, roles, integrations (encrypted secrets), on-prem license, vendor support access |
-| **masters** | `customer*`, `contact_consent`, `process*`, `material_grade`, `furnace`, `rate_card`, `tax_rate`, `packaging_type`, `number_series` | Customer ledger (Tally-compatible fields), processes and specs, pricing, numbering per financial year |
-| **inward** | `inward_qr`, `pre_inward`, `inward`, `job`, `job_component`, `job_package`, `job_spec`, `job_event` | QR pre-inward, Primary and Secondary receiving, job tags, job state machine |
+| **identity** | `app_user`, `user_credential`, `user_mfa_totp`, `user_recovery_code`, `session`, `verification_code` | Login, password + TOTP MFA, customer OTP, session lifecycle, step-up auth |
+| **tenancy** | `tenant`, `membership`, `invitation`, `tenant_integration`, `license` | Tenant settings, roles, integrations (encrypted secrets), on-prem license |
+| **masters** | `customer`, `customer_contact`, `contact_consent`, `process`, `process_parameter`, `tax_rate`, `furnace`, `packaging_type`, `number_series` | Customer ledger (Tally-compatible fields), processes and specs, pricing, numbering per financial year |
+| **inward** | `inward_qr`, `pre_inward`, `inward`, `job`, `job_component`, `job_package`, `job_spec`, `job_event` | QR pre-inward, Primary and Secondary receiving, job tags, job state machine, Phase 2 Sales Order hooks |
 | **production** | `furnace_batch`, `batch_allocation` | Furnace loads (multi-customer), loading and unloading by scan |
-| **quality** | `inspection`, `inspection_reading`, `ncr`, `test_certificate`, `certificate_component` | Readings against spec, server-computed pass/fail, rework, certificates |
-| **dispatch** | `dispatch`, `dispatch_job`, `dispatch_component` | Full-group dispatch, weight variance, outward job-work DC, pickup verification |
-| **billing** | `invoice`, `invoice_line` | Rate resolution, GST computation, tax invoices, credit notes, consolidated billing |
-| **payments** | `payment_intent`, `payment`, `payment_allocation`, `refund`, `cash_session`, `payment_webhook_event` | Provider plugins, UPI QR, webhooks and polling, reconciliation, cash drawer control |
-| **notifications** | `notification_template`, `message_outbox`, `message_status_event`, `inbound_message` | Event → template mapping, consent checks, digests, quiet hours, retries, inbound STATUS and STOP |
-| **documents** | — (stores via files) | PDF rendering (DC, invoice, certificate, labels, receipts) |
+| **quality** | `inspection`, `inspection_reading`, `test_certificate`, `certificate_component` | Readings against spec, server-computed pass/fail, ERPMET test certificates |
+| **dispatch** | `dispatch`, `dispatch_job`, `dispatch_component` | Full-group dispatch, weight variance, outward DC (with same-number regen), unprocessed/tray returns |
+| **billing** | `invoice`, `invoice_line` | GST computation, tax invoices (with same-number regen), consolidated billing |
+| **payments** | `payment_intent`, `payment`, `payment_allocation`, `cash_session`, `payment_webhook_event` | Provider plugins, UPI QR, webhooks/polling, TDS & part-payment allocations, cash drawer control |
+| **notifications** | `notification_template`, `message_outbox` | Event → template mapping, consent checks, digests, quiet hours, automated Email/WhatsApp follow-up |
+| **documents** | — (stores via files) | PDF rendering (DC, invoice, ERPMET certificate, labels, receipts) |
 | **files** | `file_object` | Upload validation, EXIF stripping, owner-checked download, retention |
-| **reporting** | views only | Job board, WIP, furnace utilisation, outstanding, cash sessions, GST registers |
+| **reporting** | views only | Job board, WIP, outstanding, overdue follow-up, unprocessed/tray returns, cash sessions, GST registers |
 | *platform* | `audit_log`, `domain_event`, `request_idempotency` | Audit chain, transactional outbox, idempotent requests |
+| *Phase 2 modules* | `sales` (`sales_order*`), `purchase` (`supplier`, `purchase_indent`, `purchase_order`, `grn`, `purchase_bill`, `supplier_payment`) | Reserved modular boundaries; `inward.sales_order_id` and `job.sales_order_line_id` hooks already in MVP schema |
 
 **Boundary rules (checked in CI):**
 
@@ -806,10 +807,10 @@ Rough sizing assumes 2 full-stack developers + part-time QA. It is an estimate, 
 
 | Phase | Scope | Indicative effort |
 |---|---|---|
-| **0. Foundations** | Monorepo, CI, Postgres + RLS + composite FKs, identity (passkey, password + TOTP, device PIN), tenancy, audit chain, idempotency, storage adapters, Docker Compose for both modes | 3–4 weeks |
-| **1. MVP (go-live)** | Masters, Primary + Secondary inward, job tags and scanning, furnace batches, inspection and pass rule, full-group dispatch, tax invoice, **UPI Direct + cash sessions**, WhatsApp (Cloud API) for RECEIVED, READY, DISPATCHED, on-prem installer + backups | 8–10 weeks |
-| **2. Automation** | QR pre-inward, gateway UPI (Razorpay/Cashfree) with webhooks/polling, customer portal (OTP), certificates + verification QR, NCR/rework, digests, Tally export, reports | 6–8 weeks |
-| **3. Scale and international** | Stripe + multi-currency + generic tax engine, e-invoice plugin, weighing-scale integration (Web Serial), furnace data logging, partial dispatch, OIDC/SSO, SaaS self-signup and billing | Ongoing |
+| **0. Foundations** | Monorepo, CI, Postgres + RLS + composite FKs, identity (password + TOTP + OTP), tenancy, audit chain, idempotency, storage adapters, Docker Compose for both modes | 2–3 weeks |
+| **1. MVP (go-live)** | Masters, Primary + Secondary inward (incl. free trials, rework, delayed challans), job tags & scanning, furnace batches, inspection & ERPMET certificates, full-group dispatch (with same-number DC/Invoice regen & unprocessed/tray returns), **UPI Direct + cash sessions + TDS/part-payment allocations**, WhatsApp/Email alerts & overdue follow-up, Tally XML export, on-prem installer + backups | 8–10 weeks |
+| **2. Phase 2 Extensions** | **Sales Order Management** (PO entry, pending PO qty via `sales_order_id`/`sales_order_line_id` hooks), **Purchase Management** (indents, POs, GRN, purchase bills, supplier payments + Tally XML), QR pre-inward, gateway UPI (Razorpay/Cashfree), customer portal | 6–8 weeks |
+| **3. Scale and international** | Stripe + multi-currency + generic tax engine, passkeys & enrolled-device tablet PINs, e-invoice plugin, weighing-scale integration (Web Serial), partial dispatch | Ongoing |
 
 ---
 
